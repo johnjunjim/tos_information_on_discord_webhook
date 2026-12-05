@@ -18,8 +18,10 @@ MAX_HISTORY = 500
 def load_state() -> dict[str, list[str]]:
     if not STATE_FILE.exists():
         return {"seen_limit_stages": [], "seen_fb_posts": []}
-    with STATE_FILE.open("r", encoding="utf-8") as f:
-        data = json.load(f)
+    content = STATE_FILE.read_text(encoding="utf-8").strip()
+    if not content:
+        return {"seen_limit_stages": [], "seen_fb_posts": []}
+    data = json.loads(content)
     return {
         "seen_limit_stages": list(data.get("seen_limit_stages", [])),
         "seen_fb_posts": list(data.get("seen_fb_posts", [])),
