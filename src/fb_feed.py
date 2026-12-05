@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import hashlib
 import feedparser
 import requests
 from bs4 import BeautifulSoup
 
 USER_AGENT = "Mozilla/5.0 (compatible; TOS-Discord-Notifier/1.0)"
+TAIPEI_TZ = timezone(timedelta(hours=8))
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,15 @@ def _extract_image(entry: feedparser.FeedParserDict, fallback_img: str | None) -
     return fallback_img
 
 
+def _format_published(entry: feedparser.FeedParserDict) -> str:
+    parsed = entry.get("published_parsed") or entry.get("updated_parsed")
+    if parsed:
+        dt_utc = datetime.fromtimestamp(calendar.timegm(parsed), tz=timezone.utc)
+        dt_tw = dt_utc.astimezone(TAIPEI_TZ)
+        return dt_tw.strftime("%Y/%m/%d %H:%M (UTC+8)")
+    return str(entry.get("published", ""))
+
+
 def fetch_fb_posts(rss_url: str, timeout: int = 20) -> list[FbPost]:
     """Fetch and parse Facebook posts from an RSS feed URL."""
     resp = requests.get(rss_url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
@@ -70,7 +82,7 @@ def fetch_fb_posts(rss_url: str, timeout: int = 20) -> list[FbPost]:
                 title=title,
                 summary=summary_text,
                 link=link,
-                published=entry.get("published", ""),
+                published=_format_published(entry),
                 image_url=image_url,
             )
         )
