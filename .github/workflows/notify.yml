@@ -1,0 +1,44 @@
+name: TOS Discord Notifier
+
+on:
+  schedule:
+    # 每 15 分鐘檢查一次（GitHub Actions 免費排程最小間隔約 5~15 分鐘）
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run notifier
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_LIMIT_WEBHOOK_URL: ${{ secrets.DISCORD_LIMIT_WEBHOOK_URL }}
+          DISCORD_FB_WEBHOOK_URL: ${{ secrets.DISCORD_FB_WEBHOOK_URL }}
+          FB_RSS_URL: ${{ secrets.FB_RSS_URL }}
+        run: python -m src.main
+
+      - name: Commit updated state.json
+        run: |
+          if [ -n "$(git status --porcelain state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "chore: update notified state [skip ci]"
+            git push
+          fi
