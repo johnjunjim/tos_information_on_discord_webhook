@@ -100,10 +100,14 @@ def main() -> None:
     load_dotenv(ROOT_DIR / ".env")
     default_webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
     limit_webhook = os.getenv("DISCORD_LIMIT_WEBHOOK_URL", "").strip() or default_webhook
-    fb_webhook = os.getenv("DISCORD_FB_WEBHOOK_URL", "").strip() or default_webhook
-    fb_rss_url = os.getenv("FB_RSS_URL", "").strip()
+    ig_webhook = (
+        os.getenv("DISCORD_IG_WEBHOOK_URL", "").strip()
+        or os.getenv("DISCORD_FB_WEBHOOK_URL", "").strip()
+        or default_webhook
+    )
+    ig_rss_url = os.getenv("IG_RSS_URL", "").strip() or os.getenv("FB_RSS_URL", "").strip()
 
-    if not args.dry_run and not (limit_webhook or fb_webhook):
+    if not args.dry_run and not (limit_webhook or ig_webhook):
         raise SystemExit("請設定 DISCORD_WEBHOOK_URL（或各自頻道的 Webhook URL）")
 
     state = load_state()
@@ -111,11 +115,11 @@ def main() -> None:
     if limit_webhook or args.dry_run:
         process_limit_stages(limit_webhook, state, args.dry_run)
 
-    if fb_rss_url:
-        if fb_webhook or args.dry_run:
-            process_fb_posts(fb_webhook, fb_rss_url, state, args.dry_run)
+    if ig_rss_url:
+        if ig_webhook or args.dry_run:
+            process_fb_posts(ig_webhook, ig_rss_url, state, args.dry_run)
     else:
-        print("[FB 動態] 未設定 FB_RSS_URL，已略過（請參考 README 設定 RSS.app 或 RSSHub）。")
+        print("[IG 動態] 未設定 IG_RSS_URL，已略過（請參考 README 設定 RSS.app 或 RSSHub）。")
 
     if not args.dry_run:
         save_state(state)

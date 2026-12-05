@@ -48,13 +48,13 @@ def send_limit_stage(webhook_url: str, stage: LimitStage) -> None:
 
 
 def send_fb_post(webhook_url: str, post: FbPost) -> None:
-    """Send a Discord embed for a new Facebook post."""
+    """Send a Discord embed for a new Instagram post."""
     embed: dict = {
         "title": post.title,
-        "url": post.link or "https://www.facebook.com/tos.zh",
+        "url": post.link or "https://www.instagram.com/tos_zh/",
         "description": post.summary or "（點擊標題查看完整貼文）",
-        "color": 0x1877F2,
-        "footer": {"text": "資料來源：神魔之塔 Facebook 官方粉絲團"},
+        "color": 0xE1306C,
+        "footer": {"text": "資料來源：神魔之塔 Instagram (@tos_zh)"},
     }
     if post.published:
         embed["fields"] = [{"name": "發布時間", "value": post.published, "inline": False}]
@@ -62,7 +62,7 @@ def send_fb_post(webhook_url: str, post: FbPost) -> None:
         embed["image"] = {"url": post.image_url}
 
     payload = {
-        "username": "神魔 FB 動態小幫手",
+        "username": "神魔 IG 動態小幫手",
         "embeds": [embed],
     }
     _post_webhook(webhook_url, payload)

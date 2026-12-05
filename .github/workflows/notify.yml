@@ -29,7 +29,9 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_LIMIT_WEBHOOK_URL: ${{ secrets.DISCORD_LIMIT_WEBHOOK_URL }}
+          DISCORD_IG_WEBHOOK_URL: ${{ secrets.DISCORD_IG_WEBHOOK_URL }}
           DISCORD_FB_WEBHOOK_URL: ${{ secrets.DISCORD_FB_WEBHOOK_URL }}
+          IG_RSS_URL: ${{ secrets.IG_RSS_URL }}
           FB_RSS_URL: ${{ secrets.FB_RSS_URL }}
         run: python -m src.main
 

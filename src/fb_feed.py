@@ -72,7 +72,7 @@ def fetch_fb_posts(rss_url: str, timeout: int = 20) -> list[FbPost]:
         summary_text, html_img = _clean_html(raw_summary)
         image_url = _extract_image(entry, html_img)
 
-        title = (entry.get("title") or "神魔之塔 Facebook 新動態").strip()
+        title = (entry.get("title") or "神魔之塔 Instagram 新動態").strip()
         if len(title) > 200:
             title = title[:200] + "..."
 
