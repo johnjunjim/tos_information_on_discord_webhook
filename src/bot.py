@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -140,11 +142,33 @@ async def limit_command(interaction: discord.Interaction, 關鍵字: str = "") -
     await interaction.followup.send(embed=embed, view=StageSelectView(matched))
 
 
+class _HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+
+def _start_health_server_if_needed() -> None:
+    port_str = os.getenv("PORT", "").strip()
+    if not port_str:
+        return
+    server = ThreadingHTTPServer(("0.0.0.0", int(port_str)), _HealthHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    print(f"Health server listening on port {port_str}")
+
+
 def main() -> None:
     load_dotenv(ROOT_DIR / ".env")
     token = os.getenv("DISCORD_BOT_TOKEN", "").strip()
     if not token:
         raise SystemExit("請設定環境變數 DISCORD_BOT_TOKEN")
+    _start_health_server_if_needed()
     bot.run(token)
 
 
