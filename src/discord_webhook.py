@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 import requests
 
@@ -95,20 +96,38 @@ def send_gnn_news(webhook_url: str, news: GnnNews, short_description: str | None
 def _split_markdown(text: str, max_len: int = 3900) -> list[str]:
     if len(text) <= max_len:
         return [text]
+
+    # Prefer splitting at `### ● ` skill boundaries so a skill is never cut in half
+    sections = re.split(r"(?=\n### ● )", text)
     chunks: list[str] = []
-    current: list[str] = []
-    current_len = 0
-    for line in text.splitlines():
-        add_len = len(line) + (1 if current else 0)
-        if current and current_len + add_len > max_len:
-            chunks.append("\n".join(current))
-            current = [line]
-            current_len = len(line)
+    current = ""
+    for sec in sections:
+        candidate = (current + sec) if current else sec.lstrip("\n")
+        if len(candidate) <= max_len:
+            current = candidate
+            continue
+        if current:
+            chunks.append(current.strip())
+            current = ""
+        if len(sec.lstrip("\n")) <= max_len:
+            current = sec.lstrip("\n")
         else:
-            current.append(line)
-            current_len += add_len
-    if current:
-        chunks.append("\n".join(current))
+            # Fallback: split oversized single section by lines
+            line_buf: list[str] = []
+            buf_len = 0
+            for line in sec.lstrip("\n").splitlines():
+                add_len = len(line) + (1 if line_buf else 0)
+                if line_buf and buf_len + add_len > max_len:
+                    chunks.append("\n".join(line_buf))
+                    line_buf = [line]
+                    buf_len = len(line)
+                else:
+                    line_buf.append(line)
+                    buf_len += add_len
+            if line_buf:
+                current = "\n".join(line_buf)
+    if current.strip():
+        chunks.append(current.strip())
     return chunks
 
 
