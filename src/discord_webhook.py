@@ -6,6 +6,7 @@ import requests
 from src.fb_feed import FbPost
 from src.gnn_feed import GnnNews
 from src.tos_limit import LimitStage
+from src.tos_news import NewsBundle
 
 
 def _post_webhook(webhook_url: str, payload: dict) -> None:
@@ -89,3 +90,52 @@ def send_gnn_news(webhook_url: str, news: GnnNews, short_description: str | None
         "embeds": [embed],
     }
     _post_webhook(webhook_url, payload)
+
+
+def _split_markdown(text: str, max_len: int = 3900) -> list[str]:
+    if len(text) <= max_len:
+        return [text]
+    chunks: list[str] = []
+    current: list[str] = []
+    current_len = 0
+    for line in text.splitlines():
+        add_len = len(line) + (1 if current else 0)
+        if current and current_len + add_len > max_len:
+            chunks.append("\n".join(current))
+            current = [line]
+            current_len = len(line)
+        else:
+            current.append(line)
+            current_len += add_len
+    if current:
+        chunks.append("\n".join(current))
+    return chunks
+
+
+def send_tos_news_bundle(webhook_url: str, bundle: dict) -> None:
+    """Send one bundled official TOS press release section (splitting only if >3900 chars)."""
+    heading = str(bundle.get("heading", "官方新聞稿"))[:240]
+    body = str(bundle.get("markdown_body", "")).strip() or "（點擊標題查看完整新聞稿）"
+    url = str(bundle.get("post_url", "https://towerofsaviors.com/"))
+    published = str(bundle.get("published", ""))
+    image_url = bundle.get("image_url")
+    idx = bundle.get("index", 1)
+    total = bundle.get("total", 1)
+
+    chunks = _split_markdown(body, max_len=3900)
+    for part_i, chunk in enumerate(chunks, start=1):
+        suffix = f" ({part_i}/{len(chunks)})" if len(chunks) > 1 else ""
+        embed: dict = {
+            "title": f"【官方新聞稿 {idx}/{total}】{heading}{suffix}"[:256],
+            "url": url,
+            "description": chunk,
+            "color": 0xF1C40F,
+            "footer": {"text": f"資料來源：神魔之塔官方網站新聞稿｜{published}" if published else "資料來源：神魔之塔官方網站新聞稿"},
+        }
+        if part_i == 1 and image_url:
+            embed["image"] = {"url": image_url}
+        payload = {
+            "username": "神魔官方新聞稿小幫手",
+            "embeds": [embed],
+        }
+        _post_webhook(webhook_url, payload)

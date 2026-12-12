@@ -6,36 +6,53 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-from src.discord_webhook import send_fb_post, send_gnn_news, send_limit_stage
+from src.discord_webhook import send_fb_post, send_gnn_news, send_limit_stage, send_tos_news_bundle
 from src.fb_feed import fetch_fb_posts
 from src.gnn_feed import fetch_tos_gnn_news
 from src.summarizer import summarize_gnn_news
 from src.tos_limit import fetch_limit_stages
+from src.tos_news import fetch_latest_press_releases
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 STATE_FILE = ROOT_DIR / "state.json"
 MAX_HISTORY = 500
 
 
-def load_state() -> dict[str, list[str]]:
+def load_state() -> dict:
     if not STATE_FILE.exists():
-        return {"seen_limit_stages": [], "seen_fb_posts": [], "seen_gnn_news": []}
+        return {
+            "seen_limit_stages": [],
+            "seen_fb_posts": [],
+            "seen_gnn_news": [],
+            "seen_tos_news_posts": [],
+            "tos_news_queue": [],
+        }
     content = STATE_FILE.read_text(encoding="utf-8").strip()
     if not content:
-        return {"seen_limit_stages": [], "seen_fb_posts": [], "seen_gnn_news": []}
+        return {
+            "seen_limit_stages": [],
+            "seen_fb_posts": [],
+            "seen_gnn_news": [],
+            "seen_tos_news_posts": [],
+            "tos_news_queue": [],
+        }
     data = json.loads(content)
     return {
         "seen_limit_stages": list(data.get("seen_limit_stages", [])),
         "seen_fb_posts": list(data.get("seen_fb_posts", [])),
         "seen_gnn_news": list(data.get("seen_gnn_news", [])),
+        "seen_tos_news_posts": list(data.get("seen_tos_news_posts", [])),
+        "tos_news_queue": list(data.get("tos_news_queue", [])),
     }
 
 
-def save_state(state: dict[str, list[str]]) -> None:
+def save_state(state: dict) -> None:
     trimmed = {
         "seen_limit_stages": state["seen_limit_stages"][-MAX_HISTORY:],
         "seen_fb_posts": state["seen_fb_posts"][-MAX_HISTORY:],
         "seen_gnn_news": state["seen_gnn_news"][-MAX_HISTORY:],
+        "seen_tos_news_posts": state["seen_tos_news_posts"][-MAX_HISTORY:],
+        "tos_news_queue": state["tos_news_queue"],
     }
     with STATE_FILE.open("w", encoding="utf-8") as f:
         json.dump(trimmed, f, ensure_ascii=False, indent=2)
@@ -129,6 +146,50 @@ def process_gnn_news(webhook_url: str, state: dict[str, list[str]], dry_run: boo
     return len(to_send)
 
 
+def process_tos_news(webhook_url: str, state: dict, dry_run: bool) -> int:
+    per_run = max(1, int(os.getenv("TOS_NEWS_PER_RUN", "2")))
+    seen_posts = set(state["seen_tos_news_posts"])
+    queue: list[dict] = state["tos_news_queue"]
+
+    # Always check for newly published press releases and enqueue them
+    releases = fetch_latest_press_releases(max_posts=1)
+    for post_id, post_title, bundles in releases:
+        if post_id in seen_posts:
+            continue
+        total = len(bundles)
+        for idx, b in enumerate(bundles, start=1):
+            queue.append(
+                {
+                    "bundle_id": b.bundle_id,
+                    "post_url": b.post_url,
+                    "post_title": b.post_title,
+                    "published": b.published,
+                    "heading": b.heading,
+                    "markdown_body": b.markdown_body,
+                    "image_url": b.image_url,
+                    "index": idx,
+                    "total": total,
+                }
+            )
+        state["seen_tos_news_posts"].append(post_id)
+        print(f"[官方新聞稿] 發現新新聞稿「{post_title[:40]}...」，已切分為 {total} 段排入佇列。")
+
+    if not queue:
+        print("[官方新聞稿] 目前沒有待發送的新聞稿段落。")
+        return 0
+
+    to_send = queue[:per_run]
+    print(f"[官方新聞稿] 本次發送 {len(to_send)} 段（佇列剩餘 {len(queue) - len(to_send)} 段）。")
+    for item in to_send:
+        if dry_run:
+            print(f"  [Dry-Run {item['index']}/{item['total']}] {item['heading']} ({len(item['markdown_body'])} 字)")
+        else:
+            send_tos_news_bundle(webhook_url, item)
+
+    state["tos_news_queue"] = queue[len(to_send):]
+    return len(to_send)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="神魔之塔 Discord 自動推播機器人")
     parser.add_argument("--dry-run", action="store_true", help="僅解析並印出結果，不實際發送 Discord 與寫入 state.json")
@@ -138,6 +199,7 @@ def main() -> None:
     default_webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
     limit_webhook = os.getenv("DISCORD_LIMIT_WEBHOOK_URL", "").strip() or default_webhook
     gnn_webhook = os.getenv("DISCORD_GNN_WEBHOOK_URL", "").strip() or default_webhook
+    news_webhook = os.getenv("DISCORD_NEWS_WEBHOOK_URL", "").strip() or default_webhook
     ig_webhook = (
         os.getenv("DISCORD_IG_WEBHOOK_URL", "").strip()
         or os.getenv("DISCORD_FB_WEBHOOK_URL", "").strip()
@@ -145,13 +207,19 @@ def main() -> None:
     )
     ig_rss_url = os.getenv("IG_RSS_URL", "").strip() or os.getenv("FB_RSS_URL", "").strip()
 
-    if not args.dry_run and not (limit_webhook or gnn_webhook or ig_webhook):
+    if not args.dry_run and not (limit_webhook or gnn_webhook or news_webhook or ig_webhook):
         raise SystemExit("請設定 DISCORD_WEBHOOK_URL（或各自頻道的 Webhook URL）")
 
     state = load_state()
 
     if limit_webhook or args.dry_run:
         process_limit_stages(limit_webhook, state, args.dry_run)
+
+    if news_webhook or args.dry_run:
+        try:
+            process_tos_news(news_webhook, state, args.dry_run)
+        except Exception as exc:
+            print(f"[官方新聞稿] 抓取失敗（已略過）：{exc}")
 
     if gnn_webhook or args.dry_run:
         try:
