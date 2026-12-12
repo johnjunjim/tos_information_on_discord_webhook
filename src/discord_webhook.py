@@ -4,6 +4,7 @@ import time
 import requests
 
 from src.fb_feed import FbPost
+from src.gnn_feed import GnnNews
 from src.tos_limit import LimitStage
 
 
@@ -63,6 +64,28 @@ def send_fb_post(webhook_url: str, post: FbPost) -> None:
 
     payload = {
         "username": "神魔 IG 動態小幫手",
+        "embeds": [embed],
+    }
+    _post_webhook(webhook_url, payload)
+
+
+def send_gnn_news(webhook_url: str, news: GnnNews, short_description: str | None = None) -> None:
+    """Send a Discord embed for a new Bahamut GNN Tower of Saviors article."""
+    description = short_description if short_description is not None else news.summary
+    embed: dict = {
+        "title": news.title,
+        "url": news.link or "https://gnn.gamer.com.tw/",
+        "description": description or "（點擊標題查看完整新聞）",
+        "color": 0x11AAC1,
+        "footer": {"text": "資料來源：巴哈姆特 GNN 新聞網（摘要由 Gemini 3.5 Flash-Lite 生成）"},
+    }
+    if news.published:
+        embed["fields"] = [{"name": "發布時間", "value": news.published, "inline": False}]
+    if news.image_url:
+        embed["image"] = {"url": news.image_url}
+
+    payload = {
+        "username": "神魔 GNN 情報小幫手",
         "embeds": [embed],
     }
     _post_webhook(webhook_url, payload)

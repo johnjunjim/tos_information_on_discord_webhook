@@ -2,8 +2,8 @@ name: TOS Discord Notifier
 
 on:
   schedule:
-    # 每 15 分鐘檢查一次（GitHub Actions 免費排程最小間隔約 5~15 分鐘）
-    - cron: "*/15 * * * *"
+    # 每 30 分鐘檢查一次（較不容易被 GitHub 免費排程略過）
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -29,10 +29,12 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_LIMIT_WEBHOOK_URL: ${{ secrets.DISCORD_LIMIT_WEBHOOK_URL }}
+          DISCORD_GNN_WEBHOOK_URL: ${{ secrets.DISCORD_GNN_WEBHOOK_URL }}
           DISCORD_IG_WEBHOOK_URL: ${{ secrets.DISCORD_IG_WEBHOOK_URL }}
           DISCORD_FB_WEBHOOK_URL: ${{ secrets.DISCORD_FB_WEBHOOK_URL }}
           IG_RSS_URL: ${{ secrets.IG_RSS_URL }}
           FB_RSS_URL: ${{ secrets.FB_RSS_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python -m src.main
 
       - name: Commit updated state.json
