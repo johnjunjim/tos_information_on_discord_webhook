@@ -15,12 +15,12 @@ USER_AGENT = "Mozilla/5.0 (compatible; TOS-Discord-Notifier/1.0)"
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
 # Symbols from official TOS press releases paired with indentation.
-# Full-width spaces (　) preserve indentation after Discord's `-# ` subtext marker.
+# Keep skill effects in crisp normal text (NOT `-# `, which Discord renders dim grey).
 _SYMBOL_INDENT = {
     "◆": "",
-    "▍": "",
-    "▶": "　",
-    "▷": "　　",
+    "▍": "　",
+    "▶": "　　",
+    "▷": "　　　",
 }
 
 _SKILL_KEYWORDS = ("隊長技能", "隊伍技能", "主動技能", "羈絆能力")
@@ -52,7 +52,7 @@ def _format_symbol_line(sym: str, text: str) -> str:
     indent = _SYMBOL_INDENT[sym]
     if sym == "◆":
         return f"{sym} **{text}**"
-    return f"-# {indent}{sym} {text}"
+    return f"{indent}{sym} {text}"
 
 
 def _format_skill_lines(lines: list[str]) -> str:
