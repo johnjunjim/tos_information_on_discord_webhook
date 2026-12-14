@@ -6,6 +6,7 @@ import requests
 
 from src.fb_feed import FbPost
 from src.gnn_feed import GnnNews
+from src.tg_feed import TgPost
 from src.tos_limit import LimitStage
 from src.tos_news import NewsBundle
 
@@ -158,3 +159,24 @@ def send_tos_news_bundle(webhook_url: str, bundle: dict) -> None:
             "embeds": [embed],
         }
         _post_webhook(webhook_url, payload)
+
+
+def send_tg_post(webhook_url: str, post: TgPost) -> None:
+    """Send a Discord embed for a new Telegram channel post."""
+    embed: dict = {
+        "title": post.title,
+        "url": post.link,
+        "description": post.text or "（點擊標題查看完整貼文）",
+        "color": 0x229ED9,
+        "footer": {"text": "資料來源：神魔之塔 Telegram 頻道 (@tos_tg)"},
+    }
+    if post.published:
+        embed["fields"] = [{"name": "發布時間", "value": post.published, "inline": False}]
+    if post.image_url:
+        embed["image"] = {"url": post.image_url}
+
+    payload = {
+        "username": "神魔 TG 動態小幫手",
+        "embeds": [embed],
+    }
+    _post_webhook(webhook_url, payload)

@@ -6,10 +6,11 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-from src.discord_webhook import send_fb_post, send_gnn_news, send_limit_stage, send_tos_news_bundle
+from src.discord_webhook import send_fb_post, send_gnn_news, send_limit_stage, send_tg_post, send_tos_news_bundle
 from src.fb_feed import fetch_fb_posts
 from src.gnn_feed import fetch_tos_gnn_news
 from src.summarizer import summarize_gnn_news
+from src.tg_feed import fetch_tg_posts
 from src.tos_limit import fetch_limit_stages
 from src.tos_news import fetch_latest_press_releases
 
@@ -43,6 +44,7 @@ def load_state() -> dict:
         "seen_gnn_news": list(data.get("seen_gnn_news", [])),
         "seen_tos_news_posts": list(data.get("seen_tos_news_posts", [])),
         "tos_news_queue": list(data.get("tos_news_queue", [])),
+        "seen_tg_posts": list(data.get("seen_tg_posts", [])),
     }
 
 
@@ -53,6 +55,7 @@ def save_state(state: dict) -> None:
         "seen_gnn_news": state["seen_gnn_news"][-MAX_HISTORY:],
         "seen_tos_news_posts": state["seen_tos_news_posts"][-MAX_HISTORY:],
         "tos_news_queue": state["tos_news_queue"],
+        "seen_tg_posts": state["seen_tg_posts"][-MAX_HISTORY:],
     }
     with STATE_FILE.open("w", encoding="utf-8") as f:
         json.dump(trimmed, f, ensure_ascii=False, indent=2)
@@ -190,6 +193,33 @@ def process_tos_news(webhook_url: str, state: dict, dry_run: bool) -> int:
     return len(to_send)
 
 
+def process_tg_posts(webhook_url: str, state: dict, dry_run: bool) -> int:
+    posts = fetch_tg_posts()
+    seen = set(state["seen_tg_posts"])
+    is_first_run = len(seen) == 0
+
+    new_posts = [p for p in posts if p.post_id not in seen]
+    if not new_posts:
+        print("[TG 動態] 目前沒有新貼文。")
+        return 0
+
+    if is_first_run:
+        to_send = new_posts[-1:]
+        print(f"[TG 動態] 首次執行，已記錄 {len(new_posts)} 筆現有貼文，僅推播最新 1 筆。")
+    else:
+        to_send = new_posts
+        print(f"[TG 動態] 發現 {len(to_send)} 筆新貼文！")
+
+    for post in to_send:
+        if dry_run:
+            print(f"  [Dry-Run] {post.title} ({post.published})")
+        else:
+            send_tg_post(webhook_url, post)
+
+    state["seen_tg_posts"].extend(p.post_id for p in new_posts)
+    return len(to_send)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="神魔之塔 Discord 自動推播機器人")
     parser.add_argument("--dry-run", action="store_true", help="僅解析並印出結果，不實際發送 Discord 與寫入 state.json")
@@ -200,6 +230,7 @@ def main() -> None:
     limit_webhook = os.getenv("DISCORD_LIMIT_WEBHOOK_URL", "").strip() or default_webhook
     gnn_webhook = os.getenv("DISCORD_GNN_WEBHOOK_URL", "").strip() or default_webhook
     news_webhook = os.getenv("DISCORD_NEWS_WEBHOOK_URL", "").strip() or default_webhook
+    tg_webhook = os.getenv("DISCORD_TG_WEBHOOK_URL", "").strip() or default_webhook
     ig_webhook = (
         os.getenv("DISCORD_IG_WEBHOOK_URL", "").strip()
         or os.getenv("DISCORD_FB_WEBHOOK_URL", "").strip()
@@ -207,13 +238,19 @@ def main() -> None:
     )
     ig_rss_url = os.getenv("IG_RSS_URL", "").strip() or os.getenv("FB_RSS_URL", "").strip()
 
-    if not args.dry_run and not (limit_webhook or gnn_webhook or news_webhook or ig_webhook):
+    if not args.dry_run and not (limit_webhook or gnn_webhook or news_webhook or tg_webhook or ig_webhook):
         raise SystemExit("請設定 DISCORD_WEBHOOK_URL（或各自頻道的 Webhook URL）")
 
     state = load_state()
 
     if limit_webhook or args.dry_run:
         process_limit_stages(limit_webhook, state, args.dry_run)
+
+    if tg_webhook or args.dry_run:
+        try:
+            process_tg_posts(tg_webhook, state, args.dry_run)
+        except Exception as exc:
+            print(f"[TG 動態] 抓取失敗（已略過）：{exc}")
 
     if news_webhook or args.dry_run:
         try:
